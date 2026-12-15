@@ -23,15 +23,6 @@ jobs:
           path: mirror
           fetch-depth: 0
 
-      - name: Check out canonical Gemini workspace
-        uses: actions/checkout@v4
-        with:
-          repository: mohammadaliaghaabbasi/3d-idea-gemini
-          ref: main
-          token: ${{ secrets.PANODROME_SYNC_TOKEN }}
-          path: canonical
-          fetch-depth: 0
-
       - name: Collect changed paths
         id: changes
         env:
@@ -41,12 +32,22 @@ jobs:
           if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
             BEFORE="$(git -C mirror rev-parse "$HEAD^")"
           fi
-          git -C mirror diff --name-only "$BEFORE" "$HEAD" > changed-paths.txt
+          git -C mirror diff --name-only "$BEFORE" "$HEAD" | grep -vE '^(\\.github/|\\.panodrome-(sync|managed-files)\\.json$)' > changed-paths.txt || true
           if [ ! -s changed-paths.txt ]; then
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
           else
             echo "has_changes=true" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Check out canonical Gemini workspace
+        if: steps.changes.outputs.has_changes == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: mohammadaliaghaabbasi/3d-idea-gemini
+          ref: main
+          token: ${{ secrets.PANODROME_SYNC_TOKEN }}
+          path: canonical
+          fetch-depth: 0
 
       - name: Prepare inbound changes without overwriting canonical main
         if: steps.changes.outputs.has_changes == 'true'
