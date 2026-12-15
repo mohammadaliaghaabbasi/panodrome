@@ -20,13 +20,13 @@ import * as THREE from "three";
 import { i18n } from "./i18n.js?v=20261119_1";
 import { attachSplat, buildRoomVolume, prefetchRoom } from "./room.js?v=20261119_1";
 import { WalkingControls, FOV_BASE } from "./controls.js?v=20261214_3";
-import { WalkWorld, WalkFX } from "./collider.js?v=20261119_1";
+import { WalkWorld, WalkFX } from "./collider.js?v=20261215_1";
 import { Waypoint, computeRoutes, projectToScreen, WALK_IN_DIST } from "./portals.js?v=20261119_1";
 import { AudioEngine } from "./audio.js?v=20261119_1";
 import { HUD } from "./hud.js?v=20261119_1";
 import { Radar } from "./radar.js?v=20261119_1";
 import { ShowroomManager } from "./showroom.js?v=20261119_1";
-import { loadPspCollection } from "./psp.js?v=20261214_1";
+import { loadPspCollection } from "./psp.js?v=20261215_1";
 
 const state = {
   db: null,

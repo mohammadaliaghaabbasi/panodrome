@@ -30,6 +30,20 @@ export class WalkWorld {
     // replaces the old axis-aligned box, so concave rooms and diagonals are real.
     const poly = room.walk.polygon;
     this.polygon = Array.isArray(poly) && poly.length >= 3 ? poly : null;
+    const grid = room.walk.grid;
+    this.grid = grid && Array.isArray(grid.origin_xz_m) &&
+      Number.isFinite(grid.origin_xz_m[0]) && Number.isFinite(grid.origin_xz_m[1]) &&
+      Number.isFinite(grid.cell_size_m) && grid.cell_size_m > 0 &&
+      Number.isInteger(grid.width_cells) && grid.width_cells > 0 &&
+      Number.isInteger(grid.height_cells) && grid.height_cells > 0 &&
+      Array.isArray(grid.walkable_cell_indices)
+      ? {
+          originX: grid.origin_xz_m[0], originZ: grid.origin_xz_m[1],
+          cell: grid.cell_size_m, width: grid.width_cells, height: grid.height_cells,
+          cells: new Set(grid.walkable_cell_indices.filter(Number.isInteger)),
+        }
+      : null;
+    this._lastGridValid = null;
     this.ceilingH = room.walk.ceiling_h ?? null;
     this.playerR = room.walk.player_radius ?? 0.3;
     this.obstacles = (room.walk.obstacles || []).map((o) => ({
@@ -66,7 +80,10 @@ export class WalkWorld {
     // ---- walls ----
     const wallTouch = new Set();
     let wallNormal = null;
-    if (this.polygon) {
+    if (this.grid) {
+      // The measured walk grid is the authoritative boundary. It already
+      // excludes unknown cells and is eroded by the player capsule radius.
+    } else if (this.polygon) {
       // circle vs every boundary SEGMENT: exact for concave polygons and
       // diagonals. Two passes so a corner push never leaves the capsule stuck
       // inside the neighbouring edge.
@@ -178,11 +195,84 @@ export class WalkWorld {
         });
       }
     }
+    if (this.grid) {
+      if (this.insideWalkable(pos.x, pos.z)) {
+        this._lastGridValid = { x: pos.x, z: pos.z };
+      } else {
+        const attempted = { x: pos.x, z: pos.z };
+        const previous = this._lastGridValid || this._nearestWalkableCell(
+          pos.x, pos.z, Math.max(R + this.grid.cell, 2 * this.grid.cell)
+        );
+        if (previous) {
+          pos.x = previous.x;
+          pos.z = previous.z;
+          this._lastGridValid = { x: pos.x, z: pos.z };
+        }
+        vel.x = 0;
+        vel.y = 0;
+        const nx = previous ? Math.sign(previous.x - attempted.x) : 0;
+        const nz = previous ? Math.sign(previous.z - attempted.z) : 0;
+        bump = bump || fire("grid-boundary", {
+          label: { en: "Blocked or unmeasured area", fa: "محدوده مسدود یا اندازه‌گیری‌نشده" },
+          nx, nz,
+          impact: Math.max(previous ? Math.hypot(attempted.x - previous.x, attempted.z - previous.z) : 0, 0.25),
+          ob: null,
+        });
+      }
+    }
     return bump;
+  }
+
+  _gridIndex(x, z) {
+    if (!this.grid) return null;
+    const ix = Math.floor((x - this.grid.originX) / this.grid.cell);
+    const iz = Math.floor((z - this.grid.originZ) / this.grid.cell);
+    if (ix < 0 || iz < 0 || ix >= this.grid.width || iz >= this.grid.height) return null;
+    return iz * this.grid.width + ix;
+  }
+
+  _nearestWalkableCell(x, z, maxDistance) {
+    if (!this.grid) return null;
+    const g = this.grid;
+    const baseX = Math.floor((x - g.originX) / g.cell);
+    const baseZ = Math.floor((z - g.originZ) / g.cell);
+    const rings = Math.ceil(maxDistance / g.cell) + 1;
+    let best = null, bestD2 = maxDistance * maxDistance;
+    for (let dz = -rings; dz <= rings; dz++) {
+      for (let dx = -rings; dx <= rings; dx++) {
+        const ix = baseX + dx, iz = baseZ + dz;
+        if (ix < 0 || iz < 0 || ix >= g.width || iz >= g.height) continue;
+        if (!g.cells.has(iz * g.width + ix)) continue;
+        const cx = g.originX + (ix + 0.5) * g.cell;
+        const cz = g.originZ + (iz + 0.5) * g.cell;
+        const d2 = (cx - x) ** 2 + (cz - z) ** 2;
+        if (d2 <= bestD2) { bestD2 = d2; best = { x: cx, z: cz }; }
+      }
+    }
+    return best;
   }
 
   /** True if a world point is inside the walkable area (E2E helper). */
   insideWalkable(x, z, pad = 0) {
+    if (this.grid) {
+      const index = this._gridIndex(x, z);
+      if (index === null || !this.grid.cells.has(index)) return false;
+      if (pad > 0) {
+        const g = this.grid;
+        const ix = Math.floor((x - g.originX) / g.cell);
+        const iz = Math.floor((z - g.originZ) / g.cell);
+        const radius = Math.ceil(pad / g.cell);
+        for (let dz = -radius; dz <= radius; dz++) {
+          for (let dx = -radius; dx <= radius; dx++) {
+            if ((dx * g.cell) ** 2 + (dz * g.cell) ** 2 > pad * pad) continue;
+            const nx = ix + dx, nz = iz + dz;
+            if (nx < 0 || nz < 0 || nx >= g.width || nz >= g.height ||
+                !g.cells.has(nz * g.width + nx)) return false;
+          }
+        }
+      }
+      return true;
+    }
     if (this.polygon) {
       return pointInPolygon(this.polygon, x, z, pad);
     }

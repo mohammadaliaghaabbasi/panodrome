@@ -36,11 +36,40 @@ export async function loadPspCollection(legacyDb, fetchJson) {
   }
 
   let attached = 0;
-  const rooms = legacyDb.rooms.map((room) => {
+  let navigationGridsLoaded = 0;
+  const rooms = await Promise.all(legacyDb.rooms.map(async (room) => {
     const psp = packages.get(room.id) || null;
-    if (psp) attached += 1;
-    return psp ? { ...room, psp } : room;
-  });
+    if (!psp) return room;
+    attached += 1;
+    const nextRoom = { ...room, psp };
+    const navigationAsset = psp.navigation.assets.find((asset) =>
+      asset.kind === "navigation" && asset.media_type === "application/json"
+    );
+    if (psp.navigation.mode === "free-walk" && navigationAsset) {
+      if (psp.geometry.status !== "validated" || psp.navigation.collision_enabled !== true) {
+        throw new Error("Unsafe navigation grid package rejected: " + room.id);
+      }
+      const navigation = await fetchJson(navigationAsset.path, 6500);
+      const grid = navigation?.grid;
+      const validGrid = navigation?.schema === "panodrome.metric_navigation_grid/0.1" &&
+        navigation?.certification?.walkability_certified === true &&
+        Array.isArray(grid?.origin_xz_m) && grid.origin_xz_m.length === 2 &&
+        grid.origin_xz_m.every(Number.isFinite) &&
+        Number.isFinite(grid.cell_size_m) && grid.cell_size_m > 0 &&
+        Number.isInteger(grid.width_cells) && grid.width_cells > 0 &&
+        Number.isInteger(grid.height_cells) && grid.height_cells > 0 &&
+        Array.isArray(grid.walkable_cell_indices) && grid.walkable_cell_indices.length > 0 &&
+        grid.walkable_cell_indices.every((index) =>
+          Number.isInteger(index) && index >= 0 && index < grid.width_cells * grid.height_cells
+        );
+      if (!validGrid) {
+        throw new Error("Uncertified or malformed navigation grid rejected: " + room.id);
+      }
+      nextRoom.walk = { ...(room.walk || {}), grid };
+      navigationGridsLoaded += 1;
+    }
+    return nextRoom;
+  }));
 
   const unmatchedPackages = [...packages.keys()].filter(
     (roomId) => !legacyDb.rooms.some((room) => room.id === roomId)
@@ -53,6 +82,7 @@ export async function loadPspCollection(legacyDb, fetchJson) {
       attached,
       legacyRoomCount: legacyDb.rooms.length,
       packageCount: collection.rooms.length,
+      navigationGridsLoaded,
       unmatchedPackages,
     },
   };

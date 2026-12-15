@@ -27,7 +27,8 @@
 import * as THREE from "three";
 import { buildPanoSphere, PANO_SPHERE_RADIUS, PANO_SEG_W, PANO_SEG_H } from "../js/room.js?v=20261119_1";
 import { WalkingControls } from "../js/controls.js?v=20261214_3";
-import { WalkWorld } from "../js/collider.js?v=20261119_1";
+import { WalkWorld } from "../js/collider.js?v=20261215_1";
+import { loadPspCollection } from "../js/psp.js?v=20261215_1";
 
 const report = [];
 const pass = (name, detail) => report.push({name, status:"PASS", detail});
@@ -122,6 +123,52 @@ async function run() {
   const separation=Math.hypot(obstaclePos.x-obstacle.x,obstaclePos.z-obstacle.z);
   assert(separation>=0.949,"Player remained inside the Work Table collider: "+separation);
   pass("collision-boundary-and-obstacle", "Polygon wall separation and isolated Work Table depenetration passed");
+
+  // 3b) A measured navigation grid is authoritative: unknown/blocked cells
+  // cannot be entered, even when the legacy room bounds would permit it.
+  const gridRoom={...room,walk:{...room.walk,polygon:null,obstacles:[],grid:{
+    origin_xz_m:[-1,-1],cell_size_m:1,width_cells:3,height_cells:3,
+    walkable_cell_indices:[0,1,2,3,5,6,7,8]
+  }}};
+  const gridWorld=new WalkWorld(gridRoom);
+  assert(gridWorld.insideWalkable(-0.5,-0.5),"Known walkable grid cell was rejected");
+  assert(!gridWorld.insideWalkable(0.5,0.5),"Blocked grid cell was admitted");
+  const gridPos={x:-0.5,z:-0.5},gridVel={x:0,y:0};
+  gridWorld.resolve(gridPos,gridVel);
+  gridPos.x=0.5;gridPos.z=0.5;gridVel.x=1;gridVel.y=1;
+  gridWorld.resolve(gridPos,gridVel);
+  assert(close(gridPos.x,-0.5) && close(gridPos.z,-0.5),
+    "Movement escaped the measured grid into an unknown/blocked cell");
+  assert(close(gridVel.x,0) && close(gridVel.y,0),
+    "Grid boundary did not stop velocity");
+  pass("measured-grid-boundary", "Unknown/blocked cell rejected; last valid capsule position restored");
+
+  // 3c) PSP may attach a metric grid only when both the room package and the
+  // grid asset explicitly certify walkability. Diagnostic candidates stay out.
+  const testGrid={schema:"panodrome.metric_navigation_grid/0.1",
+    grid:{origin_xz_m:[-1,-1],cell_size_m:1,width_cells:3,height_cells:3,
+      walkable_cell_indices:[0,1,2,3,5,6,7,8]},
+    certification:{walkability_certified:true}};
+  const testPackage={schema:"psp/1.0.0",room_id:room.id,
+    visual:{assets:[]},provenance:{visual_source:"captured",geometry_source:"measured",recorded_at:"2026-12-15T00:00:00Z"},
+    geometry:{status:"validated",source:"measured",assets:[]},
+    navigation:{mode:"free-walk",collision_enabled:true,
+      assets:[{kind:"navigation",path:"qa/grid.json",media_type:"application/json"}]}};
+  const testCollection={schema:"psp-collection/1.0.0",contract:"psp/1.0.0",
+    room_count:1,rooms:[testPackage]};
+  const loadedGrid=await loadPspCollection({rooms:[room]},async path=>
+    path.startsWith("data/psp/rooms.json")?testCollection:testGrid);
+  assert(loadedGrid.status.navigationGridsLoaded===1,"Certified navigation grid was not attached");
+  assert(loadedGrid.db.rooms[0].walk.grid.walkable_cell_indices.length===8,
+    "Attached navigation grid lost its walkable cells");
+  let rejectedUncertified=false;
+  try {
+    await loadPspCollection({rooms:[room]},async path=>
+      path.startsWith("data/psp/rooms.json")?testCollection:
+        {...testGrid,certification:{walkability_certified:false}});
+  } catch { rejectedUncertified=true; }
+  assert(rejectedUncertified,"Uncertified diagnostic grid was attached to Free Walk");
+  pass("psp-certified-grid-admission", "PSP attaches certified grid assets and rejects diagnostic candidates");
 
   // 4) A proxy/non-collidable PSP room must not translate. This is the current
   // production safety state for all inferred room packages.
