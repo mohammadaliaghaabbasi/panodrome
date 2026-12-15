@@ -54,6 +54,7 @@ jobs:
           MIRROR_MODE: public
           MIRROR_NAME: ${{ github.event.repository.name }}
           SOURCE_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ secrets.PANODROME_SYNC_TOKEN }}
         run: |
           BRANCH="inbound/${MIRROR_NAME}-${SOURCE_SHA:0:12}"
           git -C canonical switch -c "$BRANCH"
@@ -77,5 +78,3 @@ jobs:
             --head "$BRANCH" \
             --title "Inbound public mirror changes (${SOURCE_SHA:0:12})" \
             --body "This PR proposes changes made in the public mirror. It does not modify canonical main automatically. Review the diff, run Golden Room Regression, then merge to publish back to all mirrors."
-        env:
-          GH_TOKEN: ${{ secrets.PANODROME_SYNC_TOKEN }}
