@@ -32,7 +32,7 @@ jobs:
           if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
             BEFORE="$(git -C mirror rev-parse "$HEAD^")"
           fi
-          git -C mirror diff --name-only "$BEFORE" "$HEAD" | grep -vE '^(\\.github/|\\.panodrome-(sync|managed-files)\\.json$)' > changed-paths.txt || true
+          git -C mirror diff --name-only "$BEFORE" "$HEAD" | grep -vE '^(\.github/|\.panodrome-(sync|managed-files)\.json$)' > changed-paths.txt || true
           if [ ! -s changed-paths.txt ]; then
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
           else
