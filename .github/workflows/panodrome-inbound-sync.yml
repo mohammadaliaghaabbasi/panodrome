@@ -1,0 +1,81 @@
+name: Panodrome Inbound Sync Proposal
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: panodrome-inbound-public
+  cancel-in-progress: false
+
+jobs:
+  propose-canonical-change:
+    if: github.event_name == 'workflow_dispatch' || !startsWith(github.event.head_commit.message, 'sync:')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out this mirror
+        uses: actions/checkout@v4
+        with:
+          path: mirror
+          fetch-depth: 0
+
+      - name: Check out canonical Gemini workspace
+        uses: actions/checkout@v4
+        with:
+          repository: mohammadaliaghaabbasi/3d-idea-gemini
+          ref: main
+          token: ${{ secrets.PANODROME_SYNC_TOKEN }}
+          path: canonical
+          fetch-depth: 0
+
+      - name: Collect changed paths
+        id: changes
+        env:
+          BEFORE: ${{ github.event.before }}
+          HEAD: ${{ github.sha }}
+        run: |
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            BEFORE="$(git -C mirror rev-parse "$HEAD^")"
+          fi
+          git -C mirror diff --name-only "$BEFORE" "$HEAD" > changed-paths.txt
+          if [ ! -s changed-paths.txt ]; then
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Prepare inbound changes without overwriting canonical main
+        if: steps.changes.outputs.has_changes == 'true'
+        env:
+          MIRROR_MODE: public
+          MIRROR_NAME: ${{ github.event.repository.name }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          BRANCH="inbound/${MIRROR_NAME}-${SOURCE_SHA:0:12}"
+          git -C canonical switch -c "$BRANCH"
+          python canonical/panodrome-project/scripts/prepare_inbound_mirror.py \
+            --mode "$MIRROR_MODE" \
+            --target "$GITHUB_WORKSPACE/mirror" \
+            --canonical "$GITHUB_WORKSPACE/canonical/panodrome-project" \
+            --changed-list "$GITHUB_WORKSPACE/changed-paths.txt"
+          git -C canonical config user.name "panodrome-inbound[bot]"
+          git -C canonical config user.email "panodrome-inbound[bot]@users.noreply.github.com"
+          git -C canonical add -A
+          if git -C canonical diff --cached --quiet; then
+            echo "No canonical changes to propose."
+            exit 0
+          fi
+          git -C canonical commit -m "inbound(public): propose mirror changes from ${SOURCE_SHA:0:12}"
+          git -C canonical push origin "$BRANCH"
+          gh pr create \
+            --repo mohammadaliaghaabbasi/3d-idea-gemini \
+            --base main \
+            --head "$BRANCH" \
+            --title "Inbound public mirror changes (${SOURCE_SHA:0:12})" \
+            --body "This PR proposes changes made in the public mirror. It does not modify canonical main automatically. Review the diff, run Golden Room Regression, then merge to publish back to all mirrors."
+        env:
+          GH_TOKEN: ${{ secrets.PANODROME_SYNC_TOKEN }}
