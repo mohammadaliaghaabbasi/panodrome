@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Panodrome · Integration Check</title>
+<style>
+:root{color-scheme:dark;--bg:#080d16;--panel:#111b2b;--line:#26364b;--text:#eaf0f8;--muted:#9aabc0;--gold:#d9b66f;--ok:#70d6a0;--bad:#ff8c8c;--warn:#f0c879}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 20% 0,#14233a,var(--bg) 48%);color:var(--text);font:15px/1.6 Inter,system-ui,sans-serif;padding:28px 16px}
+main{max-width:900px;margin:auto}.brand{letter-spacing:.18em;color:var(--gold);font-size:12px;font-weight:700}h1{font-size:clamp(28px,5vw,42px);margin:8px 0}p{color:var(--muted)}.panel{background:#101a29eF;border:1px solid var(--line);border-radius:16px;padding:18px;margin:16px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.item{border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}.status{font-size:12px;font-weight:700;letter-spacing:.08em}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.muted{color:var(--muted)}code{overflow-wrap:anywhere;color:#f3dba7}.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}button,a.btn{border:1px solid #6d5b39;background:#2a2419;color:#f5d99e;padding:10px 14px;border-radius:10px;text-decoration:none;font:inherit;cursor:pointer}a{color:#e8c77d}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080e18;border:1px solid var(--line);padding:12px;border-radius:10px;color:#c9d7e8;max-height:300px;overflow:auto}.small{font-size:12px}.row{display:flex;justify-content:space-between;gap:12px;align-items:center}.hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+<div class="brand">PANODROME / QUALITY GATE</div>
+<h1>Three-repository integration check</h1>
+<p>Checks the running public app, runtime assets, PSP room data, and whether both public mirrors report the same canonical source commit.</p>
+<section class="panel">
+<div class="row"><strong>Integration status</strong><span id="overall" class="status warn">NOT RUN</span></div>
+<div class="actions">
+<button id="run">Run all checks</button>
+<a class="btn" href="../index.html" target="_blank" rel="noopener">Open Panodrome app</a>
+<a class="btn" href="https://github.com/mohammadaliaghaabbasi/3d-idea-gemini/actions" target="_blank" rel="noopener">GitHub Actions</a>
+</div>
+</section>
+<section class="grid">
+<article class="item"><div class="row"><strong>Public Panodrome app</strong><span id="app-status" class="status warn">WAITING</span></div><p id="app-detail" class="small muted">Runtime and key assets are checked from this deployed origin.</p></article>
+<article class="item"><div class="row"><strong>3d-idea mirror</strong><span id="core-status" class="status warn">WAITING</span></div><p id="core-detail" class="small muted">Reads the published sync marker and runtime files.</p></article>
+<article class="item"><div class="row"><strong>panodrome mirror</strong><span id="public-status" class="status warn">WAITING</span></div><p id="public-detail" class="small muted">Reads the deployed repository sync marker and runtime files.</p></article>
+<article class="item"><div class="row"><strong>Cross-repository parity</strong><span id="parity-status" class="status warn">WAITING</span></div><p id="parity-detail" class="small muted">The source SHA markers must match.</p></article>
+</section>
+<section class="panel">
+<strong>Run report</strong>
+<p class="small muted">A PASS confirms public runtime health and mirror parity. It does not prove that the private Gemini branch has no newer unpublished commit; compare the source SHA with the latest Gemini main commit in the linked repository.</p>
+<pre id="report">No checks have run yet.</pre>
+<div class="actions"><a href="https://github.com/mohammadaliaghaabbasi/3d-idea-gemini/commits/main" target="_blank" rel="noopener">Gemini main commits</a><a href="https://github.com/mohammadaliaghaabbasi/3d-idea/commits/main" target="_blank" rel="noopener">3d-idea main</a><a href="https://github.com/mohammadaliaghaabbasi/panodrome/commits/main" target="_blank" rel="noopener">panodrome main</a></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const raw='https://raw.githubusercontent.com/mohammadaliaghaabbasi/';
+function state(id,ok,label,detail){$(id+'-status').textContent=label;$(id+'-status').className='status '+(ok?'ok':label==='PENDING'?'warn':'bad');$(id+'-detail').textContent=detail;}
+async function get(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error(r.status+' '+url);return r;}
+async function check(){
+ $('overall').textContent='RUNNING';$('overall').className='status warn';
+ const report={checked_at:new Date().toISOString(),checks:{}};
+ try{
+  await get('../index.html');await get('../js/main.js');const psp=await get('../data/psp/rooms.json').then(r=>r.json());
+  const roomCount=Array.isArray(psp)?psp.length:(Array.isArray(psp.rooms)?psp.rooms.length:Object.keys(psp).length);
+  report.checks.public_app={ok:true,entry:'index.html',runtime:'js/main.js',psp_room_records:roomCount};
+  state('app',true,'PASS','App entry, main runtime and PSP collection are reachable. PSP records: '+roomCount+'.');
+ }catch(e){report.checks.public_app={ok:false,error:String(e)};state('app',false,'FAIL',String(e));}
+ let core=null,pub=null;
+ try{
+  core=await get(raw+'3d-idea/main/.panodrome-sync.json').then(r=>r.json());
+  await get(raw+'3d-idea/main/public/index.html');await get(raw+'3d-idea/main/public/js/main.js');await get(raw+'3d-idea/main/public/data/psp/rooms.json');
+  report.checks.core_mirror={ok:true,source_sha:core.source_sha,managed_file_count:core.managed_file_count};
+  state('core',true,'PASS','Source '+String(core.source_sha).slice(0,12)+' · '+core.managed_file_count+' managed files.');
+ }catch(e){report.checks.core_mirror={ok:false,error:String(e)};state('core',false,'PENDING','Mirror marker/runtime not available yet: '+String(e));}
+ try{
+  pub=await get(raw+'panodrome/main/.panodrome-sync.json').then(r=>r.json());
+  await get(raw+'panodrome/main/index.html');await get(raw+'panodrome/main/js/main.js');await get(raw+'panodrome/main/data/psp/rooms.json');
+  report.checks.public_mirror={ok:true,source_sha:pub.source_sha,managed_file_count:pub.managed_file_count};
+  state('public',true,'PASS','Source '+String(pub.source_sha).slice(0,12)+' · '+pub.managed_file_count+' managed files.');
+ }catch(e){report.checks.public_mirror={ok:false,error:String(e)};state('public',false,'PENDING','Mirror marker/runtime not available yet: '+String(e));}
+ if(core&&pub){const same=core.source_sha===pub.source_sha;report.checks.mirror_parity={ok:same,core_sha:core.source_sha,public_sha:pub.source_sha};state('parity',same,same?'PASS':'FAIL',same?'Both public mirrors point to the same Gemini source commit.':'The mirror source SHAs differ.');}
+ else{report.checks.mirror_parity={ok:false,reason:'Both mirror markers are required'};state('parity',false,'PENDING','Waiting for both mirror markers.');}
+ const ok=Object.values(report.checks).every(x=>x.ok===true);
+ $('overall').textContent=ok?'ALL CHECKS PASSED':'CHECKS INCOMPLETE';$('overall').className='status '+(ok?'ok':'warn');
+ $('report').textContent=JSON.stringify(report,null,2);
+}
+$('run').addEventListener('click',check);
+</script>
+</body></html>
