@@ -607,7 +607,7 @@ body.fa .nav-roomline, body.fa #room-title, body.fa #wp-chip, body.fa .mode-chip
   padding: 8px;
   border-radius: 16px;
   z-index: 4;
-  pointer-events: none;
+  pointer-events: auto;
   transition: transform 0.35s ease;
 }
 #radar-wrap.collapsed { display: none; }
@@ -617,12 +617,34 @@ body.fa .nav-roomline, body.fa #room-title, body.fa #wp-chip, body.fa .mode-chip
   color: var(--ink-dim);
   text-align: center;
   margin-top: 5px;
-  max-width: 180px;
+  max-width: 196px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.radar-tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 5px;
+}
+.radar-tab {
+  flex: 1;
+  font-size: 9.5px;
+  padding: 3px 6px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.72);
+  color: var(--ink-dim);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: background 0.16s, color 0.16s, border-color 0.16s;
+  white-space: nowrap;
+}
+.radar-tab.active {
+  background: rgba(52, 211, 153, 0.22);
+  color: #a7f3d0;
+  border-color: rgba(52, 211, 153, 0.55);
+}
 #radar-wrap.plan { padding: 12px; }
+#radar-wrap.plan #radar-label { max-width: 310px; font-size: 11px; }
 body.touch #radar-wrap, body.fa #radar-wrap { bottom: calc(var(--bottom-stack) + 140px); }
 
 /* QA: pristine photo frames for identity gates (E2E sets this class) */
@@ -632,3 +654,22 @@ body.qa-hidden #wp-chip, body.qa-hidden #joystick,
 body.qa-hidden #ripple-host {
   display: none !important;
 }
+
+/* Studio embed (?embed=1): keep canvas clean without duplicate HUD clutter */
+html.autostart-mode #intro,
+body.embed-mode #intro,
+body.embed-mode #room-pill,
+body.embed-mode #mode-bar,
+body.embed-mode #nav-capsule,
+body.embed-mode #btn-lang,
+body.embed-mode #btn-view,
+body.embed-mode #bump-toast {
+  display: none !important;
+}
+body.embed-mode #radar-wrap {
+  bottom: 14px !important;
+  left: 14px !important;
+  right: auto !important;
+  inset-inline-start: auto !important;
+}
+

@@ -7,15 +7,23 @@
 <meta name="description" content="Panodrome — the spatial & living architecture collection. Truly walk through curated 360° interiors with real first-person physics, furniture collision and doorway portals.">
 <meta name="theme-color" content="#070a10">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%23e8eef7' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23e8eef7'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;700&family=Inter:wght@400;400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="css/style.css?v=20261119_1">
 <script src="vendor/gsap-3.12.5.min.js"></script>
+<script>
+  try {
+    var sp = new URLSearchParams(window.location.search);
+    if (sp.get("embed") === "1" || sp.get("autostart") === "1") {
+      document.documentElement.classList.add("autostart-mode");
+    }
+  } catch (e) {}
+</script>
 <script type="importmap">
 {
   "imports": {
-    "three": "./vendor/three-0.160.0.module.js"
+    "three": "./labs/engine-v1/vendor/three-0.180.0.module.min.js",
+    "three/addons/": "./labs/engine-v1/vendor/three-addons/",
+    "@sparkjsdev/spark": "./labs/engine-v1/vendor/spark-2.4.0/spark.module.min.js"
   }
 }
 </script>
@@ -108,7 +116,7 @@
   <div id="loading" class="overlay hud-hidden">
     <div class="load-word">PANODROME</div>
     <div class="load-bar"><div id="load-fill"></div></div>
-    <div id="load-text"></div>
+    <div id="load-text">در حال آماده‌سازی فضای سه‌بعدی…</div>
   </div>
 
   <!-- room warp crossfade -->
@@ -122,7 +130,7 @@
       <div class="wordmark">PANO<span>DROME</span></div>
       <div class="tagline" id="intro-tag"></div>
       <div class="intro-sub" id="intro-sub"></div>
-      <button id="btn-enter"><span></span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+      <button id="btn-enter"><span>ورود به پانودروم</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
       <div class="intro-hint" id="intro-hint"></div>
       <div class="intro-credit" id="intro-credit"></div>
     </div>
@@ -131,6 +139,6 @@
   <div id="webgl-error" class="overlay hud-hidden"><p>WebGL is not available in this browser.</p></div>
 </div>
 
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js?v=20261119_1"></script>
 </body>
 </html>

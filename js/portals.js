@@ -19,7 +19,7 @@ import * as THREE from "three";
 
 const RING_SCREEN_PX = 32;   // constant on-screen ring size
 const PULSE_HZ = 1.35;
-export const WALK_IN_DIST = 1.1;   // m — walk into the doorway to travel
+export const WALK_IN_DIST = 0.42;   // m — walk right up into an actual doorway to travel
 
 function ringTexture() {
   const S = 256;

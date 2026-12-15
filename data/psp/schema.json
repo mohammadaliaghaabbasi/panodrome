@@ -1,0 +1,389 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://panodrome.dev/schemas/psp/1.0.0/schema.json",
+  "title": "Panodrome Spatial Package",
+  "description": "Portable, provenance-aware contract for one Panodrome spatial room.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "room_id",
+    "name",
+    "provenance",
+    "coordinate_system",
+    "units",
+    "visual",
+    "geometry",
+    "navigation",
+    "engine"
+  ],
+  "properties": {
+    "schema": {
+      "const": "psp/1.0.0"
+    },
+    "room_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
+    },
+    "name": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "en"
+      ],
+      "properties": {
+        "en": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fa": {
+          "type": "string"
+        }
+      }
+    },
+    "description": {
+      "type": "string"
+    },
+    "coordinate_system": {
+      "enum": [
+        "right-handed-y-up",
+        "right-handed-z-up"
+      ]
+    },
+    "units": {
+      "const": "meter"
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "visual_source",
+        "geometry_source",
+        "recorded_at"
+      ],
+      "properties": {
+        "visual_source": {
+          "enum": [
+            "captured",
+            "licensed",
+            "authored",
+            "synthetic",
+            "unknown"
+          ]
+        },
+        "geometry_source": {
+          "enum": [
+            "measured",
+            "inferred",
+            "authored",
+            "synthetic",
+            "unknown"
+          ]
+        },
+        "source_reference": {
+          "type": "string"
+        },
+        "recorded_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "visual": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "assets"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "panorama",
+            "splat",
+            "mesh",
+            "hybrid"
+          ]
+        },
+        "assets": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/asset"
+          }
+        },
+        "zero_warp": {
+          "type": "boolean"
+        }
+      }
+    },
+    "geometry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "source",
+        "assets"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "none",
+            "proxy",
+            "validated"
+          ]
+        },
+        "source": {
+          "enum": [
+            "measured",
+            "inferred",
+            "authored",
+            "synthetic",
+            "unknown"
+          ]
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "room_bounds": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "width",
+            "height",
+            "depth"
+          ],
+          "properties": {
+            "width": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "height": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "depth": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/asset"
+          }
+        }
+      }
+    },
+    "navigation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "collision_enabled",
+        "assets"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "disabled",
+            "micro-parallax",
+            "step-glide",
+            "free-walk"
+          ]
+        },
+        "collision_enabled": {
+          "type": "boolean"
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/asset"
+          }
+        },
+        "max_camera_offset_m": {
+          "type": "number",
+          "minimum": 0
+        },
+        "portals": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "free-walk"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "collision_enabled": {
+                "const": true
+              }
+            },
+            "required": [
+              "collision_enabled"
+            ]
+          }
+        }
+      ]
+    },
+    "audio": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ambient": {
+          "type": "string"
+        },
+        "footsteps": {
+          "type": "string"
+        },
+        "reverb": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/asset"
+          }
+        }
+      }
+    },
+    "engine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_version",
+        "producer",
+        "status"
+      ],
+      "properties": {
+        "contract_version": {
+          "const": "1.0.0"
+        },
+        "producer": {
+          "type": "string",
+          "minLength": 1
+        },
+        "producer_version": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "EXPERIMENTAL",
+            "INTEGRATING",
+            "VALIDATED",
+            "RELEASED",
+            "DEPRECATED"
+          ]
+        }
+      }
+    },
+    "metadata": {
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "path"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "panorama",
+            "splat",
+            "mesh",
+            "texture",
+            "geometry",
+            "navigation",
+            "audio",
+            "preview",
+            "other"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "media_type": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "license": {
+          "type": "string"
+        },
+        "attribution": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "navigation": {
+            "properties": {
+              "mode": {
+                "const": "free-walk"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          }
+        },
+        "required": [
+          "navigation"
+        ]
+      },
+      "then": {
+        "properties": {
+          "geometry": {
+            "properties": {
+              "status": {
+                "const": "validated"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          }
+        },
+        "required": [
+          "geometry"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,693 @@
+{
+  "unifiedSpaces": [
+    {
+      "id": "moradi_house_unified",
+      "name": {
+        "fa": "نقشه یکپارچه کامل خانه‌ی مرادی (۱۰ نمای ۳۶۰ متصل)",
+        "en": "Moradi House Unified Spatial Map (10 Views)"
+      },
+      "description": {
+        "fa": "ترکیب هم‌راستا‌شده‌ی هر ۱۰ زاویه‌ی ۳۶۰ درجه خانه مرادی (پذیرایی، فویه، آشپزخانه و ۳ اتاق خواب) در یک نقشه معماری پیوسته.",
+        "en": "Spatially aligned 10-viewpoint residential floorplan across living room, kitchen, and three bedrooms."
+      },
+      "totalAreaM2": 138.7,
+      "bounds": {
+        "minX": -10.2,
+        "maxX": 7.3,
+        "minZ": -4.4,
+        "maxZ": 7.4
+      },
+      "outerPolygon": [
+        [
+          -5.6,
+          -4.4
+        ],
+        [
+          0.1,
+          -4.4
+        ],
+        [
+          0.1,
+          -2.5
+        ],
+        [
+          7.3,
+          -2.5
+        ],
+        [
+          7.3,
+          5.6
+        ],
+        [
+          4.3,
+          5.6
+        ],
+        [
+          4.3,
+          2.9
+        ],
+        [
+          0.1,
+          2.9
+        ],
+        [
+          0.1,
+          7
+        ],
+        [
+          -3.7,
+          7
+        ],
+        [
+          -3.7,
+          7.4
+        ],
+        [
+          -7.4,
+          7.4
+        ],
+        [
+          -7.4,
+          4.2
+        ],
+        [
+          -10.2,
+          4.2
+        ],
+        [
+          -10.2,
+          -0.2
+        ],
+        [
+          -5.6,
+          -0.2
+        ]
+      ],
+      "stations": [
+        {
+          "index": 1,
+          "roomId": "moradi_main1",
+          "label": {
+            "fa": "پذیرایی ۱",
+            "en": "Moradi Main Living 1"
+          },
+          "roomType": "living_room",
+          "worldPos": [
+            4.6,
+            0.2
+          ],
+          "yawDeg": -90,
+          "dims": {
+            "width": 5.4,
+            "depth": 5.2,
+            "height": 2.9
+          },
+          "polygonWorld": [
+            [
+              7.2,
+              -2.5
+            ],
+            [
+              7.2,
+              2.9
+            ],
+            [
+              2,
+              2.9
+            ],
+            [
+              2,
+              -2.5
+            ]
+          ],
+          "neighbors": [
+            "moradi_main2",
+            "moradi_main3"
+          ],
+          "preview": "assets/panoramas/moradi_main1.jpg"
+        },
+        {
+          "index": 2,
+          "roomId": "moradi_main2",
+          "label": {
+            "fa": "فویه ورودی",
+            "en": "Moradi Main Living 2 (Foyer)"
+          },
+          "roomType": "living_room",
+          "worldPos": [
+            5.8,
+            4.1
+          ],
+          "yawDeg": -90,
+          "dims": {
+            "width": 3,
+            "depth": 2.8,
+            "height": 2.9
+          },
+          "polygonWorld": [
+            [
+              7.2,
+              2.6
+            ],
+            [
+              7.2,
+              5.6
+            ],
+            [
+              4.4,
+              5.6
+            ],
+            [
+              4.4,
+              2.6
+            ]
+          ],
+          "neighbors": [
+            "moradi_main1",
+            "moradi_main3"
+          ],
+          "preview": "assets/panoramas/moradi_main2.jpg"
+        },
+        {
+          "index": 3,
+          "roomId": "moradi_main3",
+          "label": {
+            "fa": "مرکز سالن",
+            "en": "Moradi Main Living 3 (Center)"
+          },
+          "roomType": "living_room",
+          "worldPos": [
+            0.2,
+            0.2
+          ],
+          "yawDeg": -86,
+          "dims": {
+            "width": 5.2,
+            "depth": 4.8,
+            "height": 2.9
+          },
+          "polygonWorld": [
+            [
+              2.41,
+              -2.56
+            ],
+            [
+              2.78,
+              2.63
+            ],
+            [
+              -2.01,
+              2.96
+            ],
+            [
+              -2.38,
+              -2.23
+            ]
+          ],
+          "neighbors": [
+            "moradi_main1",
+            "moradi_main2",
+            "moradi_main4",
+            "moradi_kit1"
+          ],
+          "preview": "assets/panoramas/moradi_main3.jpg"
+        },
+        {
+          "index": 4,
+          "roomId": "moradi_main4",
+          "label": {
+            "fa": "نشیمن TV",
+            "en": "Moradi Main Living 4 (TV & Corridor)"
+          },
+          "roomType": "living_room",
+          "worldPos": [
+            -3.6,
+            1.8
+          ],
+          "yawDeg": -158,
+          "dims": {
+            "width": 4.8,
+            "depth": 4.8,
+            "height": 2.9
+          },
+          "polygonWorld": [
+            [
+              -0.48,
+              3.13
+            ],
+            [
+              -4.93,
+              4.92
+            ],
+            [
+              -6.72,
+              0.47
+            ],
+            [
+              -2.27,
+              -1.32
+            ]
+          ],
+          "neighbors": [
+            "moradi_main3",
+            "moradi_kit1",
+            "moradi_bed1b",
+            "moradi_bed2a",
+            "moradi_bed3a"
+          ],
+          "preview": "assets/panoramas/moradi_main4.jpg"
+        },
+        {
+          "index": 5,
+          "roomId": "moradi_kit1",
+          "label": {
+            "fa": "آشپزخانه ۱",
+            "en": "Moradi Kitchen 1"
+          },
+          "roomType": "kitchen",
+          "worldPos": [
+            -2.2,
+            -2.4
+          ],
+          "yawDeg": -90,
+          "dims": {
+            "width": 3.8,
+            "depth": 4.4,
+            "height": 2.85
+          },
+          "polygonWorld": [
+            [
+              0,
+              -4.3
+            ],
+            [
+              0,
+              -0.5
+            ],
+            [
+              -4.4,
+              -0.5
+            ],
+            [
+              -4.4,
+              -4.3
+            ]
+          ],
+          "neighbors": [
+            "moradi_main3",
+            "moradi_main4",
+            "moradi_kit2"
+          ],
+          "preview": "assets/panoramas/moradi_kit1.jpg"
+        },
+        {
+          "index": 6,
+          "roomId": "moradi_kit2",
+          "label": {
+            "fa": "آشپزخانه ۲",
+            "en": "Moradi Kitchen 2"
+          },
+          "roomType": "kitchen",
+          "worldPos": [
+            -3.6,
+            -2.6
+          ],
+          "yawDeg": -90,
+          "dims": {
+            "width": 3.4,
+            "depth": 4,
+            "height": 2.85
+          },
+          "polygonWorld": [
+            [
+              -1.6,
+              -4.3
+            ],
+            [
+              -1.6,
+              -0.9
+            ],
+            [
+              -5.6,
+              -0.9
+            ],
+            [
+              -5.6,
+              -4.3
+            ]
+          ],
+          "neighbors": [
+            "moradi_kit1",
+            "moradi_main3"
+          ],
+          "preview": "assets/panoramas/moradi_kit2.jpg"
+        },
+        {
+          "index": 7,
+          "roomId": "moradi_bed1a",
+          "label": {
+            "fa": "خواب ۱ (تخت)",
+            "en": "Moradi Bedroom 1A"
+          },
+          "roomType": "bedroom",
+          "worldPos": [
+            -8.2,
+            2
+          ],
+          "yawDeg": 90,
+          "dims": {
+            "width": 4.2,
+            "depth": 3.8,
+            "height": 2.85
+          },
+          "polygonWorld": [
+            [
+              -10.1,
+              4.1
+            ],
+            [
+              -10.1,
+              -0.1
+            ],
+            [
+              -6.3,
+              -0.1
+            ],
+            [
+              -6.3,
+              4.1
+            ]
+          ],
+          "neighbors": [
+            "moradi_bed1b",
+            "moradi_main4"
+          ],
+          "preview": "assets/panoramas/moradi_bed1a.jpg"
+        },
+        {
+          "index": 8,
+          "roomId": "moradi_bed1b",
+          "label": {
+            "fa": "خواب ۱ (ورودی)",
+            "en": "Moradi Bedroom 1B"
+          },
+          "roomType": "bedroom",
+          "worldPos": [
+            -6.8,
+            2.2
+          ],
+          "yawDeg": 85,
+          "dims": {
+            "width": 3.8,
+            "depth": 3.8,
+            "height": 2.85
+          },
+          "polygonWorld": [
+            [
+              -8.86,
+              3.93
+            ],
+            [
+              -8.53,
+              0.14
+            ],
+            [
+              -4.74,
+              0.47
+            ],
+            [
+              -5.07,
+              4.26
+            ]
+          ],
+          "neighbors": [
+            "moradi_bed1a",
+            "moradi_main4"
+          ],
+          "preview": "assets/panoramas/moradi_bed1b.jpg"
+        },
+        {
+          "index": 9,
+          "roomId": "moradi_bed2a",
+          "label": {
+            "fa": "خواب ۲",
+            "en": "Moradi Bedroom 2"
+          },
+          "roomType": "bedroom",
+          "worldPos": [
+            -5.4,
+            5.2
+          ],
+          "yawDeg": 10,
+          "dims": {
+            "width": 3.8,
+            "depth": 3.8,
+            "height": 2.85
+          },
+          "polygonWorld": [
+            [
+              -7.6,
+              3.66
+            ],
+            [
+              -3.86,
+              3
+            ],
+            [
+              -3.2,
+              6.74
+            ],
+            [
+              -6.94,
+              7.4
+            ]
+          ],
+          "neighbors": [
+            "moradi_main4",
+            "moradi_bed3a"
+          ],
+          "preview": "assets/panoramas/moradi_bed2a.jpg"
+        },
+        {
+          "index": 10,
+          "roomId": "moradi_bed3a",
+          "label": {
+            "fa": "خواب ۳",
+            "en": "Moradi Bedroom 3"
+          },
+          "roomType": "bedroom",
+          "worldPos": [
+            -1.8,
+            5
+          ],
+          "yawDeg": 90,
+          "dims": {
+            "width": 3.8,
+            "depth": 3.8,
+            "height": 2.85
+          },
+          "polygonWorld": [
+            [
+              -3.7,
+              6.9
+            ],
+            [
+              -3.7,
+              3.1
+            ],
+            [
+              0.1,
+              3.1
+            ],
+            [
+              0.1,
+              6.9
+            ]
+          ],
+          "neighbors": [
+            "moradi_main4",
+            "moradi_bed2a"
+          ],
+          "preview": "assets/panoramas/moradi_bed3a.jpg"
+        }
+      ],
+      "createdAt": "2026-11-17T11:59:34.579Z",
+      "zones": [
+        {
+          "id": "living_room",
+          "label": {
+            "fa": "سالن پذیرایی و نشیمن یکپارچه",
+            "en": "Unified Living Hall & TV Lounge"
+          },
+          "roomType": "living_room",
+          "stations": [
+            "moradi_main1",
+            "moradi_main2",
+            "moradi_main3",
+            "moradi_main4"
+          ],
+          "polygonWorld": [
+            [
+              -5.6,
+              -0.7
+            ],
+            [
+              0.1,
+              -0.7
+            ],
+            [
+              0.1,
+              -2.5
+            ],
+            [
+              7.3,
+              -2.5
+            ],
+            [
+              7.3,
+              5.6
+            ],
+            [
+              4.3,
+              5.6
+            ],
+            [
+              4.3,
+              2.9
+            ],
+            [
+              0.1,
+              2.9
+            ],
+            [
+              0.1,
+              3.8
+            ],
+            [
+              -5.6,
+              3.8
+            ]
+          ]
+        },
+        {
+          "id": "kitchen",
+          "label": {
+            "fa": "آشپزخانه و ناهارخوری یکپارچه",
+            "en": "Unified Kitchen & Dining"
+          },
+          "roomType": "kitchen",
+          "stations": [
+            "moradi_kit1",
+            "moradi_kit2"
+          ],
+          "polygonWorld": [
+            [
+              -5.6,
+              -4.4
+            ],
+            [
+              0.1,
+              -4.4
+            ],
+            [
+              0.1,
+              0
+            ],
+            [
+              -5.6,
+              0
+            ]
+          ]
+        },
+        {
+          "id": "master_bedroom",
+          "label": {
+            "fa": "اتاق خواب مستر (یکپارچه)",
+            "en": "Unified Master Bedroom"
+          },
+          "roomType": "bedroom",
+          "stations": [
+            "moradi_bed1a",
+            "moradi_bed1b"
+          ],
+          "polygonWorld": [
+            [
+              -10.2,
+              -0.2
+            ],
+            [
+              -4.7,
+              -0.2
+            ],
+            [
+              -4.7,
+              4.2
+            ],
+            [
+              -10.2,
+              4.2
+            ]
+          ]
+        },
+        {
+          "id": "bedroom_2",
+          "label": {
+            "fa": "اتاق خواب دوم",
+            "en": "Bedroom 2"
+          },
+          "roomType": "bedroom",
+          "stations": [
+            "moradi_bed2a"
+          ],
+          "polygonWorld": [
+            [
+              -7.4,
+              3.3
+            ],
+            [
+              -3.7,
+              3.3
+            ],
+            [
+              -3.7,
+              7.4
+            ],
+            [
+              -7.4,
+              7.4
+            ]
+          ]
+        },
+        {
+          "id": "bedroom_3",
+          "label": {
+            "fa": "اتاق خواب سوم",
+            "en": "Bedroom 3"
+          },
+          "roomType": "bedroom",
+          "stations": [
+            "moradi_bed3a"
+          ],
+          "polygonWorld": [
+            [
+              -3.7,
+              2.9
+            ],
+            [
+              0.1,
+              2.9
+            ],
+            [
+              0.1,
+              7
+            ],
+            [
+              -3.7,
+              7
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -59,7 +59,11 @@ const MATERIALS = {
 export class AudioEngine {
   constructor() {
     this.ctx = null;
-    this.muted = localStorage.getItem("panodrome_sound") === "off";
+    try {
+      this.muted = localStorage.getItem("panodrome_sound") === "off";
+    } catch {
+      this.muted = false;
+    }
     this._ambience = null;
     this._room = null;
     this._lastBump = 0;
@@ -90,7 +94,9 @@ export class AudioEngine {
 
   setMuted(m) {
     this.muted = m;
-    localStorage.setItem("panodrome_sound", m ? "off" : "on");
+    try {
+      localStorage.setItem("panodrome_sound", m ? "off" : "on");
+    } catch {}
     if (this.ctx) {
       const t = this.ctx.currentTime;
       this.master.gain.cancelScheduledValues(t);

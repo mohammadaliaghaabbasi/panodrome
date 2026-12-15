@@ -208,13 +208,19 @@ export function pointInPolygon(poly, x, z, pad = 0) {
   }
   if (!inside) return false;
   if (pad === 0) return true;
-  // require pad clearance from every edge
+  // require pad clearance from every finite boundary segment
+  const padSq = pad * pad;
   for (let i = 0; i < n; i++) {
     const a = poly[i], b = poly[(i + 1) % n];
     const ex = b[0] - a[0], ez = b[1] - a[1];
-    const len = Math.hypot(ex, ez) || 1;
-    const d = Math.abs(((x - a[0]) * ez - (z - a[1]) * ex) / len);
-    if (d < pad) return false;
+    const len2 = ex * ex + ez * ez;
+    if (len2 < 1e-9) continue;
+    let t = ((x - a[0]) * ex + (z - a[1]) * ez) / len2;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+    const dx = x - (a[0] + ex * t);
+    const dz = z - (a[1] + ez * t);
+    if (dx * dx + dz * dz < padSq) return false;
   }
   return true;
 }
@@ -235,17 +241,26 @@ const TARGET_RING_COLOR = 0xd8ecff;
  */
 export class WalkFX {
   constructor(scene, room) {
-    const { width, depth } = room.room_shape;
+    const shape = room.room_shape || { width: 6, depth: 6 };
+    const width = shape.width || 6;
+    const depth = shape.depth || 6;
+    const poly = Array.isArray(room.walk?.polygon) && room.walk.polygon.length >= 3 ? room.walk.polygon : null;
     const cell = Math.max(width, depth) > 15 ? 1.0 : 0.5;
-    this.grid = buildGrid(width, depth, cell);
-    this.grid.position.y = 0.02;
+    this.grid = buildGrid(width, depth, cell, poly, room.walk?.bounds || null);
+    this.grid.position.y = 0.016;
     scene.add(this.grid);
 
-    // player ring — under the CAMERA (micro-parallax marker)
+    // 3D Architectural Floorplan Perimeter Outline (shown cleanly when CAD Plan Mode is active)
+    this.planGroup = buildArchitecturalFloorplan3D(poly, width, depth);
+    this.planGroup.visible = false;
+    this.planVisible = false;
+    scene.add(this.planGroup);
+
+    // player ring — under the CAMERA
     this.ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.5, 0.55, 48),
+      new THREE.RingGeometry(0.36, 0.42, 48),
       new THREE.MeshBasicMaterial({
-        color: 0xcfe4ff, transparent: true, opacity: 0,
+        color: 0x6ee7b7, transparent: true, opacity: 0.18,
         side: THREE.DoubleSide, depthWrite: false,
       })
     );
@@ -284,8 +299,8 @@ export class WalkFX {
     this.halos = new ObstacleHalos(scene, room.walk.obstacles || []);
     this.proxies = new FurnitureProxies(scene, room.walk.obstacles || []);
 
-    this._gridOpacity = 0;
-    this._ringOpacity = 0;
+    this._gridOpacity = 0.065;
+    this._ringOpacity = 0.16;
     this._pulse = 0;
   }
 
@@ -297,20 +312,37 @@ export class WalkFX {
     this._targetPulse = 0;
   }
 
+  setPlanVisible(on) {
+    this.planVisible = Boolean(on);
+    if (this.planGroup) this.planGroup.visible = this.planVisible;
+  }
+
   /** @param vpos virtual walk position · camPos camera (real) · speed m/s */
   update(dt, vpos, camPos, speed) {
-    const moving = speed > 0.15;
-    this._pulse += dt * 1.6;
+    const moving = speed > 0.12;
+    this._pulse += dt * 1.8;
 
-    const gTarget = moving ? 0.13 : 0;
-    const rTarget = moving ? 0.30 + 0.08 * Math.sin(this._pulse * Math.PI) : 0;
-    this._gridOpacity += (gTarget - this._gridOpacity) * Math.min(1, dt * 3.2);
-    this._ringOpacity += (rTarget - this._ringOpacity) * Math.min(1, dt * 3.2);
+    // Keep photoreal floor 100% clean; show subtle metric grid only when CAD Plan mode is explicitly active
+    const gTarget = this.planVisible ? 0.14 : 0.0;
+    const rTarget = moving ? 0.32 + 0.08 * Math.sin(this._pulse * Math.PI) : 0.0;
+    this._gridOpacity += (gTarget - this._gridOpacity) * Math.min(1, dt * 5.0);
+    this._ringOpacity += (rTarget - this._ringOpacity) * Math.min(1, dt * 5.0);
     this.grid.material.opacity = this._gridOpacity;
     this.grid.material.transparent = true;
+    this.grid.visible = this._gridOpacity > 0.004;
     this.ring.material.opacity = this._ringOpacity;
+    this.ring.visible = this._ringOpacity > 0.005;
 
-    // player ring follows the CAMERA — the true micro-parallax position
+    if (this.planGroup && this.planVisible) {
+      const pOpacity = moving ? 0.52 : 0.34;
+      this.planGroup.traverse((c) => {
+        if (c.material && typeof c.material.opacity === "number") {
+          c.material.opacity = c.userData.baseOpacity ? c.userData.baseOpacity * (moving ? 1.35 : 1.0) : pOpacity;
+        }
+      });
+    }
+
+    // player ring follows the CAMERA — 1:1 physical floor position
     this.ring.position.x = camPos.x;
     this.ring.position.z = camPos.z;
     const s = 1 + Math.min(speed / 2.2, 1) * 0.16 + 0.03 * Math.sin(this._pulse * Math.PI * 2);
@@ -335,6 +367,13 @@ export class WalkFX {
 
   dispose(scene) {
     scene.remove(this.grid);
+    if (this.planGroup) {
+      scene.remove(this.planGroup);
+      this.planGroup.traverse((c) => {
+        c.geometry?.dispose?.();
+        c.material?.dispose?.();
+      });
+    }
     scene.remove(this.ring);
     scene.remove(this.target);
     this.grid.geometry.dispose();
@@ -368,17 +407,11 @@ export class ObstacleHalos {
 
   get count() { return this.items.length; }
 
-  update(dt, playerPos) {
+  update(dt, _playerPos) {
     for (const it of this.items) {
-      const dx = playerPos.x - it.cx, dz = playerPos.z - it.cz;
-      const dist = Math.hypot(dx, dz);
-      const surface = Math.max(0, dist - it.effR);        // distance to the surface
-      const prox = THREE.MathUtils.clamp(1 - surface / 1.5, 0, 1);
-      it.prox += (prox - it.prox) * Math.min(1, dt * 5);
       it.flash = Math.max(0, it.flash - dt * 1.8);
-      const breathe = 0.02 * Math.sin(performance.now() * 0.0012 + it.phase) * it.prox;
-      it.line.material.opacity = 0.26 * it.prox * it.prox + 0.50 * it.flash;
-      it.fill.material.opacity = 0.085 * it.prox * it.prox + 0.22 * it.flash;
+      it.line.material.opacity = 0.48 * it.flash;
+      it.fill.material.opacity = 0.18 * it.flash;
       const s = 1 + 0.045 * it.flash;
       it.line.scale.set(s, 1, s);
       it.fill.scale.set(s, s, 1);
@@ -436,23 +469,13 @@ export class FurnitureProxies {
 
   get count() { return this.items.length; }
 
-  update(dt, playerPos, moving) {
-    // LAW 1+2 balance: the glass volumes appear ONLY while the user is walking
-    // (speed > 0.15 m/s) — still views stay 100% pristine photograph.  They
-    // stay raycastable at opacity 0 (hotspot taps work at rest).
+  update(dt, _playerPos, _moving) {
     for (const it of this.items) {
-      const dx = playerPos.x - it.cx, dz = playerPos.z - it.cz;
-      const dist = Math.hypot(dx, dz);
-      const surface = Math.max(0, dist - it.effR);
-      const prox = moving ? THREE.MathUtils.clamp(1 - surface / 2.2, 0, 1) : 0;
-      it.prox += (prox - it.prox) * Math.min(1, dt * 4.5);
-      it.flash = Math.max(0, it.flash - dt * 1.8);
-      const breathe = 1 + 0.012 * Math.sin(performance.now() * 0.0011 + it.phase);
-      it.fill.material.opacity = 0.05 * it.prox * it.prox + 0.16 * it.flash;
-      it.edges.material.opacity = 0.22 * it.prox * it.prox + 0.62 * it.flash;
-      const s = (1 + 0.035 * it.flash) * breathe;
-      it.fill.scale.setScalar(s);
-      it.edges.scale.setScalar(s);
+      it.flash = Math.max(0, it.flash - dt * 1.6);
+      it.fill.material.opacity = 0.18 * it.flash;
+      it.edges.material.opacity = 0.65 * it.flash;
+      it.fill.visible = it.fill.material.opacity > 0.004;
+      it.edges.visible = it.edges.material.opacity > 0.006;
     }
   }
 
@@ -593,19 +616,104 @@ function roundedRectShape(hw, hd, r) {
   return s;
 }
 
-function buildGrid(w, d, cell) {
-  const pts = [];
+function buildArchitecturalFloorplan3D(poly, w, d) {
+  const group = new THREE.Group();
+  group.name = "panodrome_floorplan_3d";
   const hw = w / 2, hd = d / 2;
-  for (let x = -hw; x <= hw + 1e-6; x += cell) {
-    pts.push(x, 0, -hd, x, 0, hd);
+  const pts2d = Array.isArray(poly) && poly.length >= 3
+    ? poly
+    : [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]];
+
+  // 1. Outer architectural floorplan perimeter loop at y = 0.019
+  const loopPts = pts2d.map(([x, z]) => new THREE.Vector3(x, 0.019, z));
+  loopPts.push(loopPts[0].clone());
+  const loopGeo = new THREE.BufferGeometry().setFromPoints(loopPts);
+  const loopMat = new THREE.LineBasicMaterial({
+    color: 0x34d399,
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
+  });
+  const loopLine = new THREE.Line(loopGeo, loopMat);
+  loopLine.userData.baseOpacity = 0.34;
+  group.add(loopLine);
+
+  // 2. Crisp 90° architectural corner brackets & vertical corner ticks (0.18m high)
+  const tickPts = [];
+  const n = pts2d.length;
+  for (let i = 0; i < n; i++) {
+    const prev = pts2d[(i - 1 + n) % n];
+    const curr = pts2d[i];
+    const next = pts2d[(i + 1) % n];
+    const v1x = prev[0] - curr[0], v1z = prev[1] - curr[1];
+    const v2x = next[0] - curr[0], v2z = next[1] - curr[1];
+    const l1 = Math.hypot(v1x, v1z) || 1;
+    const l2 = Math.hypot(v2x, v2z) || 1;
+    const arm = Math.min(0.32, l1 * 0.25, l2 * 0.25);
+
+    // Vertical architectural corner pin on the floor
+    tickPts.push(curr[0], 0.019, curr[1], curr[0], 0.18, curr[1]);
+    // Elevated corner bracket arms at y = 0.032
+    tickPts.push(
+      curr[0], 0.032, curr[1],
+      curr[0] + (v1x / l1) * arm, 0.032, curr[1] + (v1z / l1) * arm,
+      curr[0], 0.032, curr[1],
+      curr[0] + (v2x / l2) * arm, 0.032, curr[1] + (v2z / l2) * arm
+    );
   }
-  for (let z = -hd; z <= hd + 1e-6; z += cell) {
-    pts.push(-hw, 0, z, hw, 0, z);
+  const tickGeo = new THREE.BufferGeometry();
+  tickGeo.setAttribute("position", new THREE.Float32BufferAttribute(tickPts, 3));
+  const tickMat = new THREE.LineBasicMaterial({
+    color: 0xa7f3d0,
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
+  });
+  const tickLines = new THREE.LineSegments(tickGeo, tickMat);
+  tickLines.userData.baseOpacity = 0.55;
+  group.add(tickLines);
+
+  return group;
+}
+
+function buildGrid(w, d, cell, poly = null, bounds = null) {
+  const pts = [];
+  const minX = bounds ? bounds.minX : -w / 2;
+  const maxX = bounds ? bounds.maxX : w / 2;
+  const minZ = bounds ? bounds.minZ : -d / 2;
+  const maxZ = bounds ? bounds.maxZ : d / 2;
+  const subStep = 0.25;
+  for (let x = minX; x <= maxX + 1e-6; x += cell) {
+    if (!poly) {
+      pts.push(x, 0, minZ, x, 0, maxZ);
+    } else {
+      for (let z = minZ; z < maxZ - 1e-6; z += subStep) {
+        const zNext = Math.min(maxZ, z + subStep);
+        const midZ = (z + zNext) * 0.5;
+        if (pointInPolygon(poly, x, midZ, 0.02)) {
+          pts.push(x, 0, z, x, 0, zNext);
+        }
+      }
+    }
+  }
+  for (let z = minZ; z <= maxZ + 1e-6; z += cell) {
+    if (!poly) {
+      pts.push(minX, 0, z, maxX, 0, z);
+    } else {
+      for (let x = minX; x < maxX - 1e-6; x += subStep) {
+        const xNext = Math.min(maxX, x + subStep);
+        const midX = (x + xNext) * 0.5;
+        if (pointInPolygon(poly, midX, z, 0.02)) {
+          pts.push(x, 0, z, xNext, 0, z);
+        }
+      }
+    }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
   const mat = new THREE.LineBasicMaterial({
-    color: GRID_COLOR, transparent: true, opacity: 0, depthWrite: false,
+    color: GRID_COLOR, transparent: true, opacity: 0.065, depthWrite: false,
   });
   return new THREE.LineSegments(geo, mat);
 }
+

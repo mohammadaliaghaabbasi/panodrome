@@ -117,13 +117,22 @@ const VERT = /* glsl */ `
   varying vec2 vPos;
   varying vec3 vDir;
 
+  mat3 transpose3(mat3 m) {
+    return mat3(
+      m[0][0], m[1][0], m[2][0],
+      m[0][1], m[1][1], m[2][1],
+      m[0][2], m[1][2], m[2][2]
+    );
+  }
+
   void main() {
     vColor = aColor;
     vAlpha = aAlpha;
     vPos = position.xy * 2.0;         // corner quad is [-1,1] -> [-2,2] sigma
-    vDir = normalize(aPos - cameraPosition);
+    vec3 worldPos = (modelMatrix * vec4(aPos, 1.0)).xyz;
+    vDir = normalize(worldPos - cameraPosition);
 
-    vec4 vc = viewMatrix * vec4(aPos, 1.0);
+    vec4 vc = modelViewMatrix * vec4(aPos, 1.0);
     if (vc.z > -0.02) {               // behind the camera
       gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
       return;
@@ -137,8 +146,8 @@ const VERT = /* glsl */ `
     mat3 Vrk = mat3(aCovA.x, aCovA.y, aCovA.z,
                     aCovA.y, aCovB.x, aCovB.y,
                     aCovA.z, aCovB.y, aCovB.z);
-    mat3 T = transpose(mat3(viewMatrix)) * Jm;
-    mat3 C2 = transpose(T) * Vrk * T;
+    mat3 T = transpose3(mat3(modelViewMatrix)) * Jm;
+    mat3 C2 = transpose3(T) * Vrk * T;
 
     // 2x2 eigen-decomposition (closed form) + low-pass filter
     float a = C2[0][0] + 0.3;
@@ -266,7 +275,10 @@ export function sortSplat(mesh, camera) {
   const pos = splat.pos;
 
   camera.updateMatrixWorld();
-  const e = camera.matrixWorldInverse.elements;   // column-major
+  mesh.updateMatrixWorld();
+  const mv = ud._mv || (ud._mv = new THREE.Matrix4());
+  mv.multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld);
+  const e = mv.elements;   // column-major
   // view-space depth d = -(m20*x + m21*y + m22*z + m23)  (larger = farther)
   let minD = Infinity, maxD = -Infinity;
   for (let i = 0; i < n; i++) {

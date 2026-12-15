@@ -62,19 +62,19 @@ export function computeMask(ds, tx, ty, tz, out) {
     const lon = Math.atan2(rx, rz);
     const u = Math.floor(((lon + Math.PI) / TWO_PI) * w);
     const v = Math.min(h - 1, Math.max(0, Math.floor((colat / Math.PI) * h)));
-    // 3x3 stamp: one point must cover its own pixel footprint
+    // 3x3 stamp: one point must cover its own pixel footprint (255 = 1.0 in RedFormat/UnsignedByteType)
     for (let dv = -1; dv <= 1; dv++) {
       const vv = v + dv;
       if (vv < 0 || vv >= h) continue;
       for (let du = -1; du <= 1; du++) {
-        out[vv * w + ((u + du + w) % w)] = 1;
+        out[vv * w + ((u + du + w) % w)] = 255;
       }
     }
   }
   return out;
 }
 
-/** Mask texture: 1 = photographed, 0 = unknown (splat must cover it). */
+/** Mask texture: 255 (1.0) = photographed, 0 = unknown (splat must cover it). */
 export function makeMaskTexture(ds) {
   const data = new Uint8Array(ds.w * ds.h);
   const tex = new THREE.DataTexture(data, ds.w, ds.h, THREE.RedFormat);
@@ -90,19 +90,25 @@ export function makeMaskTexture(ds) {
  * Drive one mask update from the camera position.
  * `state.last` throttles the work to real movement (4 cm) so it is not per-frame.
  */
-export function updateMask(ds, tex, state, camera) {
+export function updateMask(ds, tex, state, camera, origin) {
   const p = camera.position;
+  const ox = origin ? origin.x : 0;
+  const oy = origin ? origin.y : 0;
+  const oz = origin ? origin.z : 0;
+  const rx = p.x - ox;
+  const ry = p.y - oy;
+  const rz = p.z - oz;
   if (state.last &&
-      Math.abs(p.x - state.last.x) + Math.abs(p.z - state.last.z) < 0.04) {
-    return 0;
+      Math.abs(rx - state.last.x) + Math.abs(ry - state.last.y) + Math.abs(rz - state.last.z) < 0.04) {
+    return null;
   }
   const t0 = performance.now();
-  computeMask(ds, p.x, p.y, p.z, ds.maskBuf);
+  computeMask(ds, rx, ry, rz, ds.maskBuf);
   tex.image.data.set(ds.maskBuf);
   tex.needsUpdate = true;
-  state.last = { x: p.x, y: p.y, z: p.z };
+  state.last = { x: rx, y: ry, z: rz };
   // known fraction, for the HUD
   let covered = 0;
-  for (let i = 0; i < ds.maskBuf.length; i++) covered += ds.maskBuf[i];
+  for (let i = 0; i < ds.maskBuf.length; i++) if (ds.maskBuf[i] > 0) covered++;
   return { ms: performance.now() - t0, covered: covered / ds.maskBuf.length };
 }

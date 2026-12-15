@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <base href="/">
+  <title>Panodrome Golden Room QA</title>
+  <style>
+    html,body{margin:0;background:#090e18;color:#e5edf8;font:14px system-ui,sans-serif}
+    main{max-width:1280px;margin:20px auto;padding:0 16px}
+    canvas{display:block;width:100%;height:auto;border:1px solid #334155;border-radius:12px}
+    pre{white-space:pre-wrap;background:#111827;padding:16px;border-radius:10px}
+    .ok{color:#86efac}.bad{color:#fca5a5}
+  </style>
+  <script type="importmap">
+    {"imports":{"three":"../labs/engine-v1/vendor/three-0.180.0.module.min.js","three/addons/":"../labs/engine-v1/vendor/three-addons/","@sparkjsdev/spark":"../labs/engine-v1/vendor/spark-2.4.0/spark.module.min.js"}}
+  </script>
+</head>
+<body>
+<main>
+  <h1>Golden Room — art_studio</h1>
+  <p>Zero-warp appearance, geometry consistency, collision, movement budget and camera constraints.</p>
+  <div id="view"></div>
+  <pre id="report">Running…</pre>
+</main>
+<script type="module">
+import * as THREE from "three";
+import { buildPanoSphere, PANO_SPHERE_RADIUS, PANO_SEG_W, PANO_SEG_H } from "../js/room.js?v=20261119_1";
+import { WalkingControls } from "../js/controls.js?v=20261214_3";
+import { WalkWorld } from "../js/collider.js?v=20261119_1";
+
+const report = [];
+const pass = (name, detail) => report.push({name, status:"PASS", detail});
+const fail = (name, error) => report.push({name, status:"FAIL", detail:String(error?.message || error)});
+const assert = (condition, message) => { if (!condition) throw new Error(message); };
+const area = (poly) => Math.abs(poly.reduce((sum,p,i)=>{const q=poly[(i+1)%poly.length];return sum+p[0]*q[1]-q[0]*p[1]},0))/2;
+const close = (a,b,tol=1e-5) => Math.abs(a-b)<=tol;
+
+function fakeControls(camera) {
+  const dom=document.createElement("div");
+  dom.tabIndex=0;
+  dom.style={};
+  dom.addEventListener=()=>{};
+  dom.removeEventListener=()=>{};
+  dom.focus=()=>{};
+  dom.setPointerCapture=()=>{};
+  return new WalkingControls(camera,dom);
+}
+
+async function run() {
+  const db=await (await fetch("../data/rooms_db.json")).json();
+  const psp=await (await fetch("../data/psp/rooms.json")).json();
+  const room=db.rooms.find(r=>r.id==="art_studio");
+  const pkg=psp.rooms.find(r=>r.room_id==="art_studio");
+  assert(room && pkg,"Golden Room data/package missing");
+
+  // 1) Appearance fidelity: use the exact licensed source panorama on an
+  // unmodified pristine sphere; capture a screenshot as a review artifact.
+  const renderer=new THREE.WebGLRenderer({antialias:false,preserveDrawingBuffer:true});
+  renderer.setPixelRatio(1);
+  renderer.setSize(1280,720);
+  renderer.outputColorSpace=THREE.SRGBColorSpace;
+  document.querySelector("#view").appendChild(renderer.domElement);
+  const scene=new THREE.Scene();
+  const camera=new THREE.PerspectiveCamera(54,1280/720,0.1,1000);
+  camera.position.set(room.camera.x,room.camera.y,room.camera.z);
+  const mesh=await buildPanoSphere(room,renderer);
+  mesh.archMesh.visible=false;
+  mesh.blendMesh.visible=false;
+  scene.add(mesh.mesh);
+  const image=mesh.panoSphere.material.map.image;
+  assert(image && image.naturalWidth===4096 && image.naturalHeight===2048,
+    "The source panorama must load at its original 4096×2048 resolution");
+  assert(image.src.endsWith("/assets/panoramas/art_studio.jpg"),
+    "The rendered shell must use the exact Golden Room source panorama: "+image.src);
+  const pristine=new THREE.SphereGeometry(PANO_SPHERE_RADIUS,PANO_SEG_W,PANO_SEG_H);
+  pristine.scale(-1,1,1);
+  const actual=mesh.panoSphere.geometry.attributes.position.array;
+  const expected=pristine.attributes.position.array;
+  assert(actual.length===expected.length,"Sphere vertex count changed");
+  let maxVertexDelta=0;
+  for(let i=0;i<actual.length;i++) maxVertexDelta=Math.max(maxVertexDelta,Math.abs(actual[i]-expected[i]));
+  assert(maxVertexDelta===0,"Panorama shell vertices were displaced");
+  renderer.render(scene,camera);
+  pass("appearance-zero-warp", "Original 4096×2048 source texture; pristine sphere; max vertex delta="+maxVertexDelta);
+  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+  window.__goldenScreenshotReady=true;
+
+  // 2) Geometry consistency: the walk polygon, geometry polygon, wall count,
+  // and metric area must agree in the selected fixture.
+  const poly=room.walk.polygon;
+  assert(JSON.stringify(poly)===JSON.stringify(room.geometry.floor_polygon),"Walk and geometry polygons differ");
+  assert(poly.length===room.geometry.wall_count,"Polygon edge count and wall_count differ");
+  assert(room.geometry.walls.length===poly.length,"Wall metadata count differs from polygon edges");
+  for(let i=0;i<poly.length;i++){
+    const a=poly[i],b=poly[(i+1)%poly.length];
+    const edgeLength=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    assert(close(edgeLength,room.geometry.walls[i].length_m,0.015),
+      "Wall "+i+" length differs from polygon edge: "+edgeLength+" vs "+room.geometry.walls[i].length_m);
+  }
+  const computedArea=area(poly);
+  assert(close(computedArea,room.geometry.area_m2,0.02),
+    "Polygon area "+computedArea+" does not match stored area "+room.geometry.area_m2);
+  pass("geometry-consistency", "6-edge L polygon; area="+computedArea.toFixed(3)+" m²; legacy geometry and walk polygon agree");
+
+  // 3) Collision: a player capsule is kept inside the wall and pushed away
+  // from a known obstacle, while tangential movement remains available.
+  const world=new WalkWorld(room);
+  assert(world.insideWalkable(0,0),"Spawn point is outside walkable polygon");
+  const a=poly[0],b=poly[1],ex=b[0]-a[0],ez=b[1]-a[1],edgeLen=Math.hypot(ex,ez);
+  const signedArea=poly.reduce((sum,p,i)=>{const q=poly[(i+1)%poly.length];return sum+p[0]*q[1]-q[0]*p[1]},0)/2;
+  const inward=signedArea>0?[-ez/edgeLen,ex/edgeLen]:[ez/edgeLen,-ex/edgeLen];
+  const wallPos={x:(a[0]+b[0])/2+inward[0]*0.1,z:(a[1]+b[1])/2+inward[1]*0.1};
+  const wallVel={x:-inward[0]*2,y:-inward[1]*2};
+  world.resolve(wallPos,wallVel);
+  const wallGap=Math.hypot(wallPos.x-((a[0]+b[0])/2),wallPos.z-((a[1]+b[1])/2));
+  assert(wallGap>=0.299,"Player crossed or penetrated the tested wall: "+wallGap);
+  assert(world.insideWalkable(wallPos.x,wallPos.z),"Resolved player position is outside walkable polygon");
+  const obstacle={x:-1.8,z:1.3,r:0.65};
+  const obstaclePos={x:obstacle.x,z:obstacle.z}, obstacleVel={x:0,y:0};
+  world.resolve(obstaclePos,obstacleVel);
+  const separation=Math.hypot(obstaclePos.x-obstacle.x,obstaclePos.z-obstacle.z);
+  assert(separation>=0.949,"Player remained inside the Work Table collider: "+separation);
+  pass("collision-boundary-and-obstacle", "Polygon wall separation and isolated Work Table depenetration passed");
+
+  // 4) A proxy/non-collidable PSP room must not translate. This is the current
+  // production safety state for all inferred room packages.
+  const blockedRoom={...room,psp:pkg};
+  const blockedCamera=new THREE.PerspectiveCamera(54,16/9,0.1,100);
+  const blocked=fakeControls(blockedCamera);
+  blocked.setRoom(blockedRoom);
+  blocked.setWorld(new WalkWorld(blockedRoom));
+  blocked.enabled=true;
+  blocked.keys.add("KeyW");
+  for(let i=0;i<120;i++) blocked.update(1/60);
+  assert(!blocked.canTranslate,"Unvalidated PSP room unexpectedly allowed translation");
+  assert(Math.hypot(blocked.pos.x-room.camera.x,blocked.pos.z-room.camera.z)<1e-6,
+    "Unvalidated room's virtual position moved");
+  assert(blocked.cameraOffset()<=0.080001,"Camera exceeded 0.08 m cap");
+  pass("psp-unvalidated-lock", "Proxy geometry + collision disabled; translation blocked; camera offset="+blocked.cameraOffset().toFixed(4)+" m");
+  blocked.dispose();
+
+  const unsafeFreeRoom={...room,psp:{...pkg,geometry:{...pkg.geometry,status:"proxy"},
+    navigation:{...pkg.navigation,mode:"free-walk",collision_enabled:true}}};
+  const unsafeFree=fakeControls(new THREE.PerspectiveCamera(54,16/9,0.1,100));
+  unsafeFree.setRoom(unsafeFreeRoom);
+  assert(unsafeFree.mode!=="free" && !unsafeFree.canTranslate,
+    "Free Walk was allowed without validated geometry");
+  pass("free-walk-provenance-gate", "Free Walk rejected while geometry status is proxy");
+  unsafeFree.dispose();
+  const safeFreeRoom={...room,psp:{...pkg,geometry:{...pkg.geometry,status:"validated"},
+    navigation:{...pkg.navigation,mode:"free-walk",collision_enabled:true}}};
+  const safeFree=fakeControls(new THREE.PerspectiveCamera(54,16/9,0.1,100));
+  safeFree.setRoom(safeFreeRoom);
+  assert(safeFree.mode==="free" && safeFree.canTranslate,
+    "Validated collision-enabled package did not admit Free Walk");
+  pass("free-walk-valid-admission", "Free Walk admitted only for validated geometry + collision");
+  safeFree.dispose();
+
+  // 5) Synthetic validated test fixture proves the strict 5% movement radius
+  // and per-room camera offset are both enforced by the actual controls.
+  const certifiedFixture={
+    ...room,
+    walk_budget:{...room.walk_budget,radius_5pct_m:0.6},
+    psp:{...pkg,geometry:{...pkg.geometry,status:"validated"},
+      navigation:{...pkg.navigation,mode:"micro-parallax",collision_enabled:true,max_camera_offset_m:0.04}}
+  };
+  const walkCamera=new THREE.PerspectiveCamera(54,16/9,0.1,100);
+  const walk=fakeControls(walkCamera);
+  walk.setRoom(certifiedFixture);
+  walk.setWorld(new WalkWorld(certifiedFixture));
+  walk.enabled=true;
+  walk.keys.add("KeyW");
+  for(let i=0;i<900;i++) walk.update(1/60);
+  const virtualDistance=Math.hypot(walk.pos.x-room.camera.x,walk.pos.z-room.camera.z);
+  assert(walk.canTranslate,"Validated fixture should permit controlled translation");
+  assert(virtualDistance>=0.58,"Validated fixture did not reach the 0.6 m test budget: "+virtualDistance);
+  assert(virtualDistance<=certifiedFixture.walk_budget.radius_5pct_m+1e-4,
+    "Virtual movement exceeded 5% budget: "+virtualDistance);
+  assert(walk.cameraOffset()<=0.040001,"Camera exceeded room-specific 0.04 m cap: "+walk.cameraOffset());
+  assert(walk.maxOffsetSeen<=0.040001,"Observed camera offset exceeded room-specific cap: "+walk.maxOffsetSeen);
+  pass("movement-and-camera-budgets", "Virtual radius="+virtualDistance.toFixed(3)+" / "+certifiedFixture.walk_budget.radius_5pct_m+" m; camera max="+walk.maxOffsetSeen.toFixed(4) +" / 0.04 m");
+  walk.dispose();
+
+  mesh.dispose();
+  pristine.dispose();
+  window.__goldenTest={status:"passed",room_id:room.id,tests:report};
+  document.querySelector("#report").textContent=JSON.stringify(window.__goldenTest,null,2);
+  document.querySelector("#report").className="ok";
+}
+run().catch(error=>{
+  fail("golden-room",error);
+  window.__goldenTest={status:"failed",tests:report};
+  document.querySelector("#report").textContent=JSON.stringify(window.__goldenTest,null,2);
+  document.querySelector("#report").className="bad";
+});
+</script>
+</body>
+</html>

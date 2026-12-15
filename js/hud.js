@@ -11,7 +11,7 @@
  *   · touch only        — analog walk joystick (inline-end edge)
  * Zero-overflow guarantee: max-widths + ellipsis everywhere (see style.css).
  */
-import { i18n } from "./i18n.js";
+import { i18n } from "./i18n.js?v=20261119_1";
 
 const MODE_IDS = ["mode-architect", "mode-style", "mode-room_type", "mode-random"];
 const MODES = ["architect", "style", "room_type", "random"];
@@ -42,11 +42,13 @@ export class HUD {
     this._onMode = null;
     this._mode = "architect";
     this._onSound = null;
+    this._onEnter = null;
     this._bumpTimer = null;
     this._modeTimer = null;
 
     this.el.wpChip?.addEventListener("click", () => this._onChip && this._onChip(this._chipRoom));
     this.el.btnSound?.addEventListener("click", () => this._onSound && this._onSound());
+    this.el.btnEnter?.addEventListener("click", () => this._onEnter && this._onEnter());
     this._onRadar = null;
     this.el.btnRadar?.addEventListener("click", () => this._onRadar && this._onRadar());
     for (const id of MODE_IDS) {
@@ -120,8 +122,12 @@ export class HUD {
   /* ------------------------------------------------------------ intro / load */
 
   initIntro(previewUrl, onEnter) {
-    this.el.introBg.style.backgroundImage = `url(${previewUrl})`;
-    this.el.btnEnter.addEventListener("click", onEnter, { once: true });
+    if (previewUrl && this.el.introBg) {
+      this.el.introBg.style.backgroundImage = `url(${previewUrl})`;
+    }
+    if (onEnter) {
+      this._onEnter = onEnter;
+    }
   }
 
   hideIntro() { this.el.intro.classList.add("gone"); }
@@ -154,13 +160,18 @@ export class HUD {
     this.el.roomBadge.textContent = badge;
     this.el.roomBadge.title = badge;
     this.el.roomBadge.style.display = badge ? "" : "none";
-    this.el.roomDesigner.textContent = room.attribution.creator;
-    this.el.roomSource.textContent = `${room.attribution.source} · ${room.attribution.license}`;
-    this.el.roomSource.href = room.attribution.url;
+    const attr = room.attribution || {};
+    this.el.roomDesigner.textContent = attr.creator || "";
+    this.el.roomSource.textContent = attr.source ? `${attr.source} · ${attr.license || ""}` : "";
+    if (attr.url) {
+      this.el.roomSource.href = attr.url;
+      this.el.roomSource.style.display = "";
+    } else {
+      this.el.roomSource.removeAttribute("href");
+    }
     this.el.navName.textContent = name;
     this.el.navName.title = name;
     this.el.navCount.textContent = t.counter(idx + 1, total);
-    if (this.el.radarLabel) this.el.radarLabel.textContent = t.radar_btn.split("(")[0].trim();
   }
 
   /* ------------------------------------------------------------ view button */
