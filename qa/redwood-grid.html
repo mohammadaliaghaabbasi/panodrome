@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Panodrome Redwood Grid Collision QA</title>
+<style>body{background:#0b1220;color:#e5edf8;font:14px system-ui;padding:24px}pre{white-space:pre-wrap;background:#172033;padding:16px;border-radius:8px}</style>
+<script type="importmap">{"imports":{"three":"../labs/engine-v1/vendor/three-0.180.0.module.min.js","three/addons/":"../labs/engine-v1/vendor/three-addons/"}}</script>
+</head>
+<body><h1>Redwood FARO grid — browser collision regression</h1><pre id="report">Running…</pre>
+<script type="module">
+import { WalkWorld } from "../js/collider.js";
+const output=document.querySelector("#report");
+const result={status:"running",tested_walkable_cell_count:0,tested_blocked_cell_count:0,
+  boundary_attempt_count:0,rejected_attempt_count:0,wall_crossings:0,
+  obstacle_penetrations:0,unknown_cell_entries:0,capsule_out_of_bounds:0,failures:[]};
+const fail=(message)=>result.failures.push(message);
+try{
+  const nav=await (await fetch("/qa/redwood-grid.json",{cache:"no-store"})).json();
+  const g=nav.grid, indices=g.walkable_cell_indices;
+  if(nav.schema!=="panodrome.metric_navigation_grid/0.1"||!Array.isArray(indices)||!indices.length)
+    throw new Error("Missing or malformed metric grid");
+  const cells=new Set(indices), total=g.width_cells*g.height_cells;
+  const room={walk:{bounds:{minX:g.origin_xz_m[0],maxX:g.origin_xz_m[0]+g.width_cells*g.cell_size_m,
+    minZ:g.origin_xz_m[1],maxZ:g.origin_xz_m[1]+g.height_cells*g.cell_size_m},
+    grid:g,player_radius:nav.agent.player_radius_m,obstacles:[]}};
+  const centre=(ix,iz)=>({x:g.origin_xz_m[0]+(ix+.5)*g.cell_size_m,
+    z:g.origin_xz_m[1]+(iz+.5)*g.cell_size_m});
+  const world=new WalkWorld(room);
+  for(let index=0;index<total;index++){
+    const ix=index%g.width_cells,iz=Math.floor(index/g.width_cells),p=centre(ix,iz);
+    const expected=cells.has(index),actual=world.insideWalkable(p.x,p.z);
+    if(expected!==actual)fail("Cell admission mismatch at "+index);
+    if(expected)result.tested_walkable_cell_count++;
+    else result.tested_blocked_cell_count++;
+  }
+  for(const index of indices){
+    const ix=index%g.width_cells,iz=Math.floor(index/g.width_cells),start=centre(ix,iz);
+    for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx=ix+dx,nz=iz+dz;
+      const outside=nx<0||nz<0||nx>=g.width_cells||nz>=g.height_cells;
+      const nextIndex=outside?-1:nz*g.width_cells+nx;
+      if(!outside&&cells.has(nextIndex))continue;
+      result.boundary_attempt_count++;
+      const testWorld=new WalkWorld(room);
+      const pos={...start},vel={x:0,y:0};
+      testWorld.resolve(pos,vel);
+      pos.x=start.x+dx*g.cell_size_m;pos.z=start.z+dz*g.cell_size_m;
+      vel.x=dx;vel.y=dz;
+      testWorld.resolve(pos,vel);
+      const restored=Math.hypot(pos.x-start.x,pos.z-start.z)<1e-8;
+      if(restored)result.rejected_attempt_count++;
+      else{
+        fail("Capsule escaped walkable cell "+index+" into "+nextIndex);
+        result.wall_crossings++;
+        if(outside)result.capsule_out_of_bounds++;
+        else result.unknown_cell_entries++;
+      }
+      if(!outside&&!cells.has(nextIndex)&&!restored)result.obstacle_penetrations++;
+    }
+  }
+  result.status=result.failures.length?"failed":"passed";
+}catch(error){result.status="failed";result.failures.push(String(error?.stack||error));}
+window.__redwoodGridTest=result;
+output.textContent=JSON.stringify(result,null,2);
+</script></body></html>

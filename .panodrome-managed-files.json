@@ -160,6 +160,7 @@
     "labs/engine-v1/vq11.js",
     "qa/golden-room.html",
     "qa/integration.html",
+    "qa/redwood-grid.html",
     "vendor/BufferGeometryUtils-0.160.0.js",
     "vendor/GLTFLoader-0.160.0.js",
     "vendor/gsap-3.12.5.min.js",
