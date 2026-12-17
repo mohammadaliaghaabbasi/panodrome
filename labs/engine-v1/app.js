@@ -5,13 +5,14 @@
  * Never modifies production assets; three 0.180 + Spark 2.4.0 vendored for this page only. */
 import * as THREE from 'three';
 import { SparkRenderer, SplatMesh } from '@sparkjsdev/spark';
+import { WalkWorld } from '../../js/collider.js';
 
 const Q = new URLSearchParams(location.search);
 const scene  = Q.get('scene') || 'cabin';
 const PANO   = Q.get('pano') !== '0';
 let BLEND  = Q.get('blend') || 'auto';        // auto | 0 | 1 | <any value> — mutable via __lab.lockBlend
 const FADE_MS = parseFloat(Q.get('fade') || '350');
-const SAFE_R = parseFloat(Q.get('safeR') || '1.3');
+const SAFE_R = parseFloat(Q.get('safeR') || '1.3'); // visual-evidence budget; geometry collision is independent
 const OFF0   = parseFloat(Q.get('offset') || '0');
 const DIR0   = (Q.get('dir') || '+x').replace(/ /g, '+');   // URL '+' decodes to space — restore it
 const ERR = [];
@@ -67,9 +68,14 @@ splat.opacity = BLEND === '1' ? 1 : 0;
 scene3d.add(splat);
 
 /* ---------- layer C: navigation ---------- */
+const roomDb = await (await fetch('../../data/rooms_db.json')).json();
+const roomRecord = roomDb.rooms.find((r) => r.id === scene);
+if (!roomRecord?.walk?.bounds) throw new Error(`No walk geometry found for room: ${scene}`);
+const walkWorld = new WalkWorld(roomRecord);
 const pos = new THREE.Vector3();
 const DIRV = { '+x': [1,0,0], '-x': [-1,0,0], '+z': [0,0,1], '-z': [0,0,-1] };
 if (OFF0 > 0 && DIRV[DIR0]) pos.fromArray(DIRV[DIR0]).multiplyScalar(OFF0);
+if (!walkWorld.insideWalkable(pos.x, pos.z)) pos.set(0, 0, 0);
 
 let drag = null;
 renderer.domElement.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; renderer.domElement.setPointerCapture(e.pointerId); });
@@ -106,9 +112,14 @@ function step(dt) {
   const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
   const v = fwd.multiplyScalar(f).add(right.multiplyScalar(r));
   if (v.lengthSq() > 0) v.normalize().multiplyScalar(MOVE_MPS * dt);
-  pos.add(v);
-  const d = Math.hypot(pos.x, pos.z);
-  if (d > SAFE_R) pos.multiplyScalar(SAFE_R / d);                       // hard clamp: never leave tested region
+  // The splat has a limited evidence radius; the room's metric proxy supplies
+  // the independent wall/furniture collision boundary. Neither layer deforms the pano.
+  const candidate = { x: pos.x + v.x, z: pos.z + v.z };
+  const d = Math.hypot(candidate.x, candidate.z);
+  if (d > SAFE_R) { candidate.x *= SAFE_R / d; candidate.z *= SAFE_R / d; }
+  const velocity = { x: v.x, y: v.z };
+  walkWorld.resolve(candidate, velocity);
+  pos.set(candidate.x, 0, candidate.z);
 }
 
 /* ---------- crossfade: pano <-> splat, complementary alphas, no double exposure ---------- */
@@ -182,7 +193,11 @@ window.__lab = {
       offset: +Math.hypot(pos.x, pos.z).toFixed(3), pos: [pos.x, pos.y, pos.z],
       view: [+yaw.toFixed(3), +pitch.toFixed(3)],
       blend: +sCur.toFixed(3), panoOpacity: panoMat ? +panoMat.opacity.toFixed(3) : 0,
-      safeR: SAFE_R, fadeMs: FADE_MS, errors: ERR.length, gl2: !!renderer.capabilities.isWebGL2,
+      safeR: SAFE_R, collision: true, roomId: roomRecord.id,
+      insideWalkable: walkWorld.insideWalkable(pos.x, pos.z),
+      obstacleCount: roomRecord.walk.obstacles?.length || 0,
+      wallEdgeCount: roomRecord.walk.polygon?.length || 0,
+      fadeMs: FADE_MS, errors: ERR.length, gl2: !!renderer.capabilities.isWebGL2,
     };
   },
   setOffset(dir, m) { pos.set(0, 0, 0); if (DIRV[dir]) pos.fromArray(DIRV[dir]).multiplyScalar(m); },
